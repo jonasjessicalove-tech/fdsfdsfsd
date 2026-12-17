@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#006a4f" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="FolhaSerrana" />
+    <title>Folha Serrana TV — Um Canal a Serviço do Povo! | Iracema-CE</title>
+    <meta
+      name="description"
+      content="Portal de notícias, Web TV, Web Rádio ao vivo, guia comercial, turismo, empregos e serviços públicos de Iracema-CE e Vale do Jaguaribe."
+    />
+    <link rel="icon" href="/favicon.ico?v=4" sizes="any" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png?v=4" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=4" />
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png?v=4" />
+    <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png?v=4" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/pwa-192x192.png?v=4" />
+    <link rel="shortcut icon" href="/favicon.ico?v=4" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=4" />
+    <script>
+      window.__fstvInstallPrompt = null;
+      window.addEventListener('beforeinstallprompt', function (e) {
+        e.preventDefault();
+        window.__fstvInstallPrompt = e;
+        window.dispatchEvent(new CustomEvent('fstv-install-ready'));
+      });
+    </script>
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Folha Serrana TV" />
+    <meta property="og:title" content="Folha Serrana TV — Um Canal a Serviço do Povo!" />
+    <meta
+      property="og:image"
+      content="https://i.postimg.cc/VNvw9Fcn/IMG-20261217-WA0051.jpg"
+    />
+    <meta
+      property="og:description"
+      content="Jornalismo regional, Rádio Web Folha Serrana ao vivo, Web TV, guia comercial e turismo de Iracema-CE e Vale do Jaguaribe."
+    />
+    <meta property="og:locale" content="pt_BR" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Folha Serrana TV — Um Canal a Serviço do Povo!" />
+    <meta
+      name="twitter:description"
+      content="Notícias de Iracema, Ceará e Brasil, Web Rádio ao vivo, Web TV e Guia Comercial."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Playfair+Display:ital,wght@0,600;0,700;0,800;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "NewsMediaOrganization",
+        "name": "Folha Serrana TV",
+        "alternateName": "Jornal Folha Serrana",
+        "slogan": "Um Canal a Serviço do Povo!",
+        "logo": "https://i.postimg.cc/VNvw9Fcn/IMG-20261217-WA0051.jpg",
+        "url": "https://jornalfolhaserrana.com.br",
+        "areaServed": {
+          "@type": "Place",
+          "name": "Iracema, Ceará e Vale do Jaguaribe, Brasil"
+        },
+        "sameAs": [
+          "https://www.instagram.com/folhaserranatv/",
+          "https://www.facebook.com/folhaserranatv",
+          "https://www.youtube.com/@FolhaSerranaTV"
+        ]
+      }
+    </script>
+  </head>
+  <body class="bg-[#F7F7F7] text-[#222222] antialiased">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
