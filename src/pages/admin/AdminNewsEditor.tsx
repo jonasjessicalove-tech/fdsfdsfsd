@@ -74,8 +74,11 @@ export const AdminNewsEditor: React.FC = () => {
   const [aiError, setAiError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveMsg, setSaveMsg] = useState<string | null>(null);
+  const [saveIsError, setSaveIsError] = useState(false);
   const [syncingNews, setSyncingNews] = useState(false);
   const [listNotice, setListNotice] = useState<string | null>(null);
+  const [listIsError, setListIsError] = useState(false);
+  const [bumpDateOnRepublish, setBumpDateOnRepublish] = useState(false);
   const importInputRef = useRef<HTMLInputElement | null>(null);
 
   const newsCategories = state.categories.filter((c) => c.type === 'news');
@@ -92,6 +95,7 @@ export const AdminNewsEditor: React.FC = () => {
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     });
+    setBumpDateOnRepublish(false);
     setSaveMsg(null);
     setAiError(null);
   };
@@ -211,30 +215,38 @@ export const AdminNewsEditor: React.FC = () => {
   const handleSave = async (targetStatus?: NewsArticle['status']) => {
     if (!editing) return;
     if (editing.title.trim().length < 5 || editing.content.trim().length < 20) {
+      setSaveIsError(true);
       setSaveMsg('Título (mín. 5 caracteres) e conteúdo (mín. 20 caracteres) são obrigatórios.');
       return;
     }
     setSaving(true);
     setSaveMsg(null);
+    setSaveIsError(false);
     const nextStatus = targetStatus || editing.status;
-    const cleanSlug = toFriendlySlug(editing.slug || editing.title) || `noticia-${Date.now()}`;
+    let cleanSlug = toFriendlySlug(editing.slug || editing.title) || `noticia-${Date.now()}`;
+    const slugCollision = state.news.some(
+      (n) => n.slug === cleanSlug && (!editing.id || n.id !== editing.id)
+    );
+    if (slugCollision) {
+      cleanSlug = `${cleanSlug.slice(0, 110)}-${Date.now().toString(36).slice(-4)}`;
+    }
+    const nowIso = new Date().toISOString();
+    const shouldStampPublishedNow =
+      nextStatus === 'published' &&
+      (editing.status !== 'published' || !editing.publishedAt || bumpDateOnRepublish);
+
     const payload: NewsArticle = {
       ...editing,
       title: editing.title.trim().slice(0, FIELD_LIMITS.titleMax),
       slug: cleanSlug,
-      summary: (editing.summary.trim() || editing.content.slice(0, 180)).slice(
+      summary: (editing.summary.trim() || editing.content.trim().slice(0, 180)).slice(
         0,
         FIELD_LIMITS.summaryMax
       ),
       content: editing.content.trim().slice(0, FIELD_LIMITS.contentMax),
       status: nextStatus,
-      publishedAt:
-        nextStatus === 'published'
-          ? editing.status !== 'published' || !editing.publishedAt
-            ? new Date().toISOString()
-            : editing.publishedAt
-          : editing.publishedAt,
-      updatedAt: new Date().toISOString(),
+      publishedAt: shouldStampPublishedNow ? nowIso : editing.publishedAt,
+      updatedAt: nowIso,
     };
     try {
       const saved = await saveItem<NewsArticle>(
@@ -244,12 +256,17 @@ export const AdminNewsEditor: React.FC = () => {
         `Notícia ${nextStatus === 'published' ? 'publicada' : 'salva'}: ${payload.title}`
       );
       setEditing(saved);
+      setBumpDateOnRepublish(false);
+      setSaveIsError(false);
       setSaveMsg(
         nextStatus === 'published'
-          ? 'Matéria publicada no portal!'
+          ? firebaseUser
+            ? 'Matéria publicada permanentemente no site e no banco de dados!'
+            : 'Matéria publicada e sincronizada! Para garantir gravação permanente na nuvem entre dispositivos, conecte sua conta Google no topo.'
           : `Matéria salva como ${nextStatus}.`
       );
     } catch (err) {
+      setSaveIsError(true);
       setSaveMsg(err instanceof Error ? err.message : 'Erro ao salvar matéria.');
     } finally {
       setSaving(false);
@@ -306,8 +323,24 @@ export const AdminNewsEditor: React.FC = () => {
         </div>
 
         {saveMsg && (
-          <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-medium px-4 py-2.5 rounded-xl">
-            {saveMsg}
+          <div
+            className={`text-xs font-medium px-4 py-2.5 rounded-xl border flex flex-wrap items-center justify-between gap-2 ${
+              saveIsError
+                ? 'bg-red-50 border-red-200 text-red-900'
+                : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+            }`}
+          >
+            <span>{saveMsg}</span>
+            {!saveIsError && editing.status === 'published' && editing.slug && (
+              <a
+                href={`/noticia/${editing.slug}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-2.5 py-1 bg-[#006a4f] text-white font-semibold rounded-md hover:bg-[#205d39]"
+              >
+                Abrir matéria no site →
+              </a>
+            )}
           </div>
         )}
 
@@ -434,7 +467,9 @@ export const AdminNewsEditor: React.FC = () => {
               defaultTargetSize="noticia"
               currentUrl={editing.coverImageUrl}
               referenceId={editing.id}
-              onUploaded={(url) => setEditing({ ...editing, coverImageUrl: url })}
+              onUploaded={(url) =>
+                setEditing((prev) => (prev ? { ...prev, coverImageUrl: url } : null))
+              }
             />
 
             <div className="bg-white border border-stone-200 rounded-xl p-4 space-y-3">
@@ -464,6 +499,16 @@ export const AdminNewsEditor: React.FC = () => {
                 />
                 Destacar na Manchete Principal
               </label>
+              {editing.status === 'published' && (
+                <label className="flex items-center gap-2 text-xs font-medium text-stone-700">
+                  <input
+                    type="checkbox"
+                    checked={bumpDateOnRepublish}
+                    onChange={(e) => setBumpDateOnRepublish(e.target.checked)}
+                  />
+                  Atualizar data para o topo (Mais Recentes)
+                </label>
+              )}
               <div className="space-y-1 pt-2 border-t border-stone-100">
                 <label className="text-xs font-semibold text-stone-700">
                   Agendar Publicação (opcional)
@@ -592,12 +637,23 @@ export const AdminNewsEditor: React.FC = () => {
       )}
 
       {listNotice && (
-        <div className="bg-emerald-50 border border-emerald-200 text-emerald-950 text-xs font-medium px-4 py-2.5 rounded-xl flex items-center justify-between gap-3">
+        <div
+          className={`text-xs font-medium px-4 py-2.5 rounded-xl flex items-center justify-between gap-3 border ${
+            listIsError
+              ? 'bg-red-50 border-red-200 text-red-950'
+              : 'bg-emerald-50 border-emerald-200 text-emerald-950'
+          }`}
+        >
           <span>{listNotice}</span>
           <button
             type="button"
-            onClick={() => setListNotice(null)}
-            className="text-emerald-800 hover:underline font-semibold"
+            onClick={() => {
+              setListNotice(null);
+              setListIsError(false);
+            }}
+            className={`hover:underline font-semibold ${
+              listIsError ? 'text-red-800' : 'text-emerald-800'
+            }`}
           >
             Fechar
           </button>
@@ -710,7 +766,11 @@ export const AdminNewsEditor: React.FC = () => {
                   <td className="py-3 px-4 text-right whitespace-nowrap space-x-2">
                     <button
                       type="button"
-                      onClick={() => setEditing(item)}
+                      onClick={() => {
+                        setEditing(item);
+                        setBumpDateOnRepublish(false);
+                        setSaveMsg(null);
+                      }}
                       className="inline-flex items-center gap-1 px-2.5 py-1 bg-stone-100 hover:bg-stone-200 rounded text-stone-800"
                     >
                       <Edit3 className="w-3.5 h-3.5" />
@@ -718,9 +778,23 @@ export const AdminNewsEditor: React.FC = () => {
                     </button>
                     <button
                       type="button"
-                      onClick={() =>
-                        void saveItem('news', 'news', { ...item, status: 'archived' }, 'Notícia arquivada')
-                      }
+                      onClick={async () => {
+                        try {
+                          await saveItem(
+                            'news',
+                            'news',
+                            { ...item, status: 'archived', updatedAt: new Date().toISOString() },
+                            'Notícia arquivada'
+                          );
+                          setListIsError(false);
+                          setListNotice(`Matéria "${item.title}" arquivada permanentemente.`);
+                        } catch (err) {
+                          setListIsError(true);
+                          setListNotice(
+                            err instanceof Error ? err.message : 'Erro ao arquivar notícia.'
+                          );
+                        }
+                      }}
                       className="inline-flex items-center gap-1 px-2.5 py-1 border border-stone-200 hover:bg-stone-50 rounded text-stone-600"
                       title="Arquivar"
                     >
@@ -728,8 +802,18 @@ export const AdminNewsEditor: React.FC = () => {
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
-                        if (item.id) void deleteItem('news', 'news', item.id, 'Notícia excluída');
+                      onClick={async () => {
+                        if (!item.id) return;
+                        try {
+                          await deleteItem('news', 'news', item.id, 'Notícia excluída');
+                          setListIsError(false);
+                          setListNotice(`Matéria "${item.title}" excluída permanentemente.`);
+                        } catch (err) {
+                          setListIsError(true);
+                          setListNotice(
+                            err instanceof Error ? err.message : 'Erro ao excluir notícia.'
+                          );
+                        }
                       }}
                       className="inline-flex items-center gap-1 px-2.5 py-1 border border-red-200 hover:bg-red-50 rounded text-red-700"
                       title="Excluir"
