@@ -23,8 +23,10 @@ import {
   Video,
   X,
 } from 'lucide-react';
+import { upload } from '@vercel/blob/client';
 import { CompanyCard, NicheIcon } from '../../components/CompanyCard';
 import { DeviceUploadField } from '../../components/DeviceUploadField';
+import { VozMediaViewer } from '../../components/VozMediaViewer';
 import { usePortal } from '../../context/PortalContext';
 import {
   BUSINESS_CATEGORIES,
@@ -354,6 +356,8 @@ export const AdminModules: React.FC<{ sectionId: string }> = ({ sectionId }) => 
     'Elogio' | 'Denúncia' | 'Sugestão' | 'Flagrante' | 'Relato'
   >('Elogio');
   const [vozAdminContent, setVozAdminContent] = useState('');
+  const [vozAdminFile, setVozAdminFile] = useState<File | null>(null);
+  const [vozAdminUploading, setVozAdminUploading] = useState(false);
   const [vozModFilter, setVozModFilter] = useState<'pending' | 'approved' | 'rejected' | 'all'>('pending');
   const [vozShowPublishForm, setVozShowPublishForm] = useState(false);
   const [vozRefreshing, setVozRefreshing] = useState(false);
@@ -4115,11 +4119,68 @@ export const AdminModules: React.FC<{ sectionId: string }> = ({ sectionId }) => 
                 onChange={(e) => setVozAdminContent(e.target.value)}
                 className="md:col-span-2 px-3 py-2 text-sm border border-stone-200 rounded-lg"
               />
+              <div className="md:col-span-2 flex flex-wrap items-center gap-3 text-xs">
+                <label className="inline-flex items-center gap-2 px-3 py-2 border border-dashed border-stone-300 rounded-lg bg-stone-50 hover:border-[#006a4f] cursor-pointer font-semibold text-stone-700">
+                  <Camera className="w-3.5 h-3.5 text-[#006a4f]" />
+                  <span>
+                    {vozAdminFile
+                      ? `Anexo: ${vozAdminFile.name}`
+                      : 'Anexar foto, vídeo, áudio ou PDF (opcional)'}
+                  </span>
+                  <input
+                    type="file"
+                    accept="image/*,video/*,audio/*,application/pdf,.pdf"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0] || null;
+                      if (f && f.size > 25 * 1024 * 1024) {
+                        setVozAdminFile(null);
+                        return;
+                      }
+                      setVozAdminFile(f);
+                    }}
+                  />
+                </label>
+                {vozAdminFile && (
+                  <button
+                    type="button"
+                    onClick={() => setVozAdminFile(null)}
+                    className="text-red-700 hover:underline font-semibold"
+                  >
+                    Remover anexo
+                  </button>
+                )}
+              </div>
             </div>
             <button
               type="button"
+              disabled={vozAdminUploading}
               onClick={async () => {
                 if (!vozAdminContent.trim()) return;
+                let uploadedUrl: string | undefined;
+                let uploadedName: string | undefined;
+                if (vozAdminFile) {
+                  setVozAdminUploading(true);
+                  try {
+                    const safeName = vozAdminFile.name
+                      .normalize('NFD')
+                      .replace(/[\u0300-\u036f]/g, '')
+                      .replace(/[^a-zA-Z0-9._-]+/g, '-')
+                      .slice(0, 90);
+                    const blob = await upload(
+                      `folha-serrana/voz-do-povo/${Date.now()}-${safeName || 'anexo'}`,
+                      vozAdminFile,
+                      { access: 'public', handleUploadUrl: '/api/voz-do-povo/upload' }
+                    );
+                    uploadedUrl = blob.url;
+                    uploadedName = vozAdminFile.name.slice(0, 180);
+                  } catch {
+                    setVozAdminUploading(false);
+                    return;
+                  } finally {
+                    setVozAdminUploading(false);
+                  }
+                }
                 const ok = await runPersist(
                   () =>
                     saveItem<CommentItem>(
@@ -4130,6 +4191,8 @@ export const AdminModules: React.FC<{ sectionId: string }> = ({ sectionId }) => 
                         authorName: vozAdminAuthor.trim() || 'Comunidade de Iracema',
                         messageType: vozAdminType,
                         content: vozAdminContent.trim(),
+                        ...(uploadedName ? { mediaName: uploadedName } : {}),
+                        ...(uploadedUrl ? { mediaUrl: uploadedUrl } : {}),
                         status: 'approved',
                         createdAt: new Date().toISOString(),
                       },
@@ -4140,13 +4203,14 @@ export const AdminModules: React.FC<{ sectionId: string }> = ({ sectionId }) => 
                 if (ok) {
                   setVozAdminAuthor('');
                   setVozAdminContent('');
+                  setVozAdminFile(null);
                   setVozShowPublishForm(false);
                   setVozModFilter('approved');
                 }
               }}
-              className="px-5 py-2.5 bg-[#006a4f] text-white text-xs font-semibold rounded-lg"
+              className="px-5 py-2.5 bg-[#006a4f] text-white text-xs font-semibold rounded-lg disabled:opacity-60"
             >
-              Aprovar e Publicar no Mural
+              {vozAdminUploading ? 'Enviando anexo...' : 'Aprovar e Publicar no Mural'}
             </button>
           </div>
         )}
@@ -4210,15 +4274,14 @@ export const AdminModules: React.FC<{ sectionId: string }> = ({ sectionId }) => 
                     <p className="text-sm text-stone-800 leading-relaxed whitespace-pre-wrap">
                       “{c.content}”
                     </p>
-                    {c.mediaUrl && (
-                      <img
-                        src={c.mediaUrl}
-                        alt={c.mediaName || 'Anexo enviado pelo morador'}
-                        className="w-48 max-h-40 object-cover rounded-lg border border-stone-200"
-                      />
-                    )}
-                    {!c.mediaUrl && c.mediaName && (
-                      <p className="text-stone-500">Arquivo anexado: {c.mediaName}</p>
+                    {(c.mediaUrl || c.mediaName) && (
+                      <div className="max-w-lg pt-1">
+                        <VozMediaViewer
+                          mediaUrl={c.mediaUrl}
+                          mediaName={c.mediaName}
+                          variant="admin"
+                        />
+                      </div>
                     )}
                   </div>
 
@@ -4392,15 +4455,14 @@ export const AdminModules: React.FC<{ sectionId: string }> = ({ sectionId }) => 
                       </span>
                     </p>
                     <p className="text-stone-700">{c.content}</p>
-                    {c.mediaUrl && (
-                      <img
-                        src={c.mediaUrl}
-                        alt={c.mediaName || 'Anexo enviado'}
-                        className="w-24 h-16 object-cover rounded border border-stone-200 mt-1"
-                      />
-                    )}
-                    {!c.mediaUrl && c.mediaName && (
-                      <p className="text-stone-500">Arquivo anexado: {c.mediaName}</p>
+                    {(c.mediaUrl || c.mediaName) && (
+                      <div className="max-w-md pt-1">
+                        <VozMediaViewer
+                          mediaUrl={c.mediaUrl}
+                          mediaName={c.mediaName}
+                          variant="admin"
+                        />
+                      </div>
                     )}
                   </div>
                   <div className="flex gap-2">
