@@ -87,24 +87,36 @@ function toMapsHref(query?: string): string {
 
 async function compressImageDataUrl(file: File): Promise<string | undefined> {
   if (!file.type.startsWith('image/')) return undefined;
+  const maxBytesLen = 45000;
+  const attempts = [
+    { maxSide: 640, quality: 0.65 },
+    { maxSide: 520, quality: 0.56 },
+    { maxSide: 420, quality: 0.48 },
+    { maxSide: 340, quality: 0.42 },
+  ];
   return new Promise((resolve) => {
     const reader = new FileReader();
     reader.onload = () => {
       const img = new Image();
       img.onload = () => {
-        const maxSide = 720;
-        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.max(1, Math.round(img.width * scale));
-        canvas.height = Math.max(1, Math.round(img.height * scale));
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          resolve(undefined);
-          return;
+        for (const attempt of attempts) {
+          const scale = Math.min(1, attempt.maxSide / Math.max(img.width, img.height));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(img.width * scale));
+          canvas.height = Math.max(1, Math.round(img.height * scale));
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            resolve(undefined);
+            return;
+          }
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          const dataUrl = canvas.toDataURL('image/jpeg', attempt.quality);
+          if (dataUrl.length <= maxBytesLen) {
+            resolve(dataUrl);
+            return;
+          }
         }
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.68);
-        resolve(dataUrl.length <= 45000 ? dataUrl : undefined);
+        resolve(undefined);
       };
       img.onerror = () => resolve(undefined);
       img.src = String(reader.result || '');
@@ -128,7 +140,7 @@ function extractYoutubeId(v?: { youtubeId?: string; youtubeUrl?: string } | null
 }
 
 export const HomePage: React.FC<HomePageProps> = ({ onNavigate, onOpenArticle }) => {
-  const { state, trackEvent, saveItem } = usePortal();
+  const { state, trackEvent, submitPublicComment } = usePortal();
   const radio = useRadio();
   const { isInstalled: isPwaStandalone } = usePWAInstall();
   const [weather, setWeather] = useState<WeatherData | null>({
@@ -368,9 +380,13 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, onOpenArticle })
   );
   const vozApprovedPosts = useMemo(
     () =>
-      state.comments.filter(
-        (c) => c.newsId === 'voz-do-povo' && c.status === 'approved'
-      ),
+      [...state.comments]
+        .filter((c) => c.newsId === 'voz-do-povo' && c.status === 'approved')
+        .sort((a, b) => {
+          const tb = Date.parse(b.createdAt || '') || 0;
+          const ta = Date.parse(a.createdAt || '') || 0;
+          return tb - ta;
+        }),
     [state.comments]
   );
 
@@ -1807,15 +1823,19 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, onOpenArticle })
           <form
             onSubmit={async (e) => {
               e.preventDefault();
-              if (!vozMessage.trim()) return;
+              const cleanMessage = vozMessage.trim();
+              if (cleanMessage.length < 2) {
+                setVozStatusMsg('Escreva uma mensagem com pelo menos 2 caracteres.');
+                return;
+              }
               setVozSubmitting(true);
               setVozStatusMsg(null);
               try {
-                await saveItem<CommentItem>('comments', 'comments', {
+                const result = await submitPublicComment({
                   newsId: 'voz-do-povo',
                   authorName: vozName.trim() || 'Morador(a) de Iracema',
                   messageType: vozType,
-                  content: vozMessage.trim(),
+                  content: cleanMessage,
                   ...(vozMediaName ? { mediaName: vozMediaName } : {}),
                   ...(vozMediaUrl ? { mediaUrl: vozMediaUrl } : {}),
                   status: 'pending',
@@ -1825,9 +1845,23 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, onOpenArticle })
                 setVozMessage('');
                 setVozMediaName('');
                 setVozMediaUrl(undefined);
-                setVozStatusMsg(
-                  'Mensagem enviada com sucesso! Após conferência da redação, ela aparecerá no Mural da comunidade.'
-                );
+                if (result.persistedToFirestore) {
+                  setVozStatusMsg(
+                    'Mensagem enviada com sucesso para análise da redação! Assim que aprovada pelo administrador, ela aparecerá no Mural da comunidade.'
+                  );
+                } else if (result.persistedToServer) {
+                  setVozStatusMsg(
+                    'Mensagem enviada para a fila de moderação no servidor! Assim que aprovada pelo administrador, ela aparecerá no Mural da comunidade.'
+                  );
+                } else if (result.quotaExceeded) {
+                  setVozStatusMsg(
+                    'Mensagem salva na fila local para análise. Como o limite diário gratuito do banco foi atingido temporariamente, envie também pelo WhatsApp da redação se for urgente.'
+                  );
+                } else {
+                  setVozStatusMsg(
+                    'Mensagem registrada na fila de análise e aguardando sincronização. Para atendimento imediato da redação, use também o WhatsApp.'
+                  );
+                }
               } catch {
                 setVozStatusMsg(
                   'Não foi possível salvar no mural agora. Você pode enviar diretamente pelo WhatsApp da redação.'
@@ -1843,7 +1877,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate, onOpenArticle })
                 Deixe sua mensagem
               </h3>
               <p className="text-xs text-zinc-700 mt-1">
-                A Folha Serrana TV é um canal a serviço do povo. Participe! Você pode anexar fotos e vídeos.
+                A Folha Serrana TV é um canal a serviço do povo. Participe! Sua mensagem passa pela aprovação da redação antes de aparecer no mural público.
               </p>
             </div>
 

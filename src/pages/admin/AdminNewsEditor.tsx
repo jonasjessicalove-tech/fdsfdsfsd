@@ -59,6 +59,7 @@ export const AdminNewsEditor: React.FC = () => {
     adminSession,
     firestoreQuotaExceeded,
     lastFirestoreError,
+    lastPersistTarget,
     refreshPublicData,
     refreshAdminData,
     importNewsBatch,
@@ -260,9 +261,11 @@ export const AdminNewsEditor: React.FC = () => {
       setSaveIsError(false);
       setSaveMsg(
         nextStatus === 'published'
-          ? firebaseUser
+          ? lastPersistTarget === 'firestore' || firebaseUser
             ? 'Matéria publicada permanentemente no site e no banco de dados!'
-            : 'Matéria publicada e sincronizada! Para garantir gravação permanente na nuvem entre dispositivos, conecte sua conta Google no topo.'
+            : lastPersistTarget === 'blob'
+            ? 'Matéria publicada e salva no armazenamento do servidor (Vercel Blob). Conecte sua conta Google para espelhar também no Firestore.'
+            : 'Matéria salva neste aparelho (aguardando sincronização). Para gravação permanente entre dispositivos, conecte sua conta Google no topo ou configure o Vercel Blob.'
           : `Matéria salva como ${nextStatus}.`
       );
     } catch (err) {
@@ -622,6 +625,14 @@ export const AdminNewsEditor: React.FC = () => {
                 {lastFirestoreError ||
                   'Enquanto o limite gratuito diário não reinicia, o portal preserva o cache local e a sincronização do servidor. Se você tiver um backup JSON das matérias publicadas, use "Importar JSON" ao lado.'}
               </p>
+              <a
+                href="https://console.firebase.google.com/project/augmented-cedar-fbpf3/firestore/databases/ai-studio-remixremixremixf-acd47389-8c5a-4c50-8bea-b2c3a3246347/data?openUpgradeDialog=true"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-block mt-1.5 font-bold underline text-amber-950 hover:text-[#006a4f]"
+              >
+                Abrir painel do Firebase para consultar/ampliar cota →
+              </a>
             </div>
           </div>
           <button
